@@ -27,10 +27,31 @@
       "CGrate\\Php\\": "src/"
     }
   },
+  "autoload-dev": {
+    "psr-4": {
+      "CGrate\\Php\\Tests\\": "tests/"
+    }
+  },
   "require": {
     "php": "^8.2",
     "ext-soap": "*"
   },
-  "minimum-stability": "dev",
-  "prefer-stable": true
+  "require-dev": {
+    "laravel/pint": "^1.0",
+    "phpstan/phpstan": "^2.0",
+    "phpunit/phpunit": "^11.5"
+  },
+  "scripts": {
+    "test": "phpunit",
+    "analyse": "phpstan analyse",
+    "format": "pint",
+    "check": [
+      "pint --test",
+      "@analyse",
+      "@test"
+    ]
+  },
+  "config": {
+    "sort-packages": true
+  }
 }

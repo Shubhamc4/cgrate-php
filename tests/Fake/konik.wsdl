@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A small stand-in for the 543 WSDL, for tests only. The payment and balance parts are written from
+  docs/EVDSpec_2024.pdf. The cash deposit parts are not in that document and follow this package.
+-->
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:tns="http://konik.cgrate.com" targetNamespace="http://konik.cgrate.com" name="KonikWs">
+  <types>
+    <xs:schema targetNamespace="http://konik.cgrate.com" elementFormDefault="unqualified">
+      <xs:complexType name="balanceResponse"><xs:sequence>
+        <xs:element name="responseCode" type="xs:int" minOccurs="0"/>
+        <xs:element name="responseMessage" type="xs:string" minOccurs="0"/>
+        <xs:element name="balance" type="xs:decimal" minOccurs="0"/>
+      </xs:sequence></xs:complexType>
+      <xs:complexType name="paymentResponse"><xs:sequence>
+        <xs:element name="responseCode" type="xs:int" minOccurs="0"/>
+        <xs:element name="responseMessage" type="xs:string" minOccurs="0"/>
+        <xs:element name="paymentID" type="xs:string" minOccurs="0"/>
+      </xs:sequence></xs:complexType>
+      <xs:complexType name="depositResponse"><xs:sequence>
+        <xs:element name="responseCode" type="xs:int" minOccurs="0"/>
+        <xs:element name="responseMessage" type="xs:string" minOccurs="0"/>
+        <xs:element name="depositorReference" type="xs:string" minOccurs="0"/>
+      </xs:sequence></xs:complexType>
+      <xs:element name="getAccountBalance"><xs:complexType><xs:sequence>
+      </xs:sequence></xs:complexType></xs:element>
+      <xs:element name="getAccountBalanceResponse"><xs:complexType><xs:sequence>
+        <xs:element name="return" type="tns:balanceResponse" minOccurs="0"/>
+      </xs:sequence></xs:complexType></xs:element>
+      <xs:element name="getAvailableCashDepositIssuers"><xs:complexType><xs:sequence>
+      </xs:sequence></xs:complexType></xs:element>
+      <xs:element name="getAvailableCashDepositIssuersResponse"><xs:complexType><xs:sequence>
+        <xs:element name="return" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence></xs:complexType></xs:element>
+      <xs:element name="processCustomerPayment"><xs:complexType><xs:sequence>
+        <xs:element name="transactionAmount" type="xs:double"/>
+        <xs:element name="customerMobile" type="xs:string"/>
+        <xs:element name="paymentReference" type="xs:string"/>
+      </xs:sequence></xs:complexType></xs:element>
+      <xs:element name="processCustomerPaymentResponse"><xs:complexType><xs:sequence>
+        <xs:element name="return" type="tns:paymentResponse" minOccurs="0"/>
+      </xs:sequence></xs:complexType></xs:element>
+      <xs:element name="queryCustomerPayment"><xs:complexType><xs:sequence>
+        <xs:element name="paymentReference" type="xs:string"/>
+      </xs:sequence></xs:complexType></xs:element>
+      <xs:element name="queryCustomerPaymentResponse"><xs:complexType><xs:sequence>
+        <xs:element name="return" type="tns:paymentResponse" minOccurs="0"/>
+      </xs:sequence></xs:complexType></xs:element>
+      <xs:element name="processCashDeposit"><xs:complexType><xs:sequence>
+        <xs:element name="transactionAmount" type="xs:double"/>
+        <xs:element name="customerAccount" type="xs:string"/>
+        <xs:element name="issuerName" type="xs:string"/>
+        <xs:element name="depositorReference" type="xs:string"/>
+      </xs:sequence></xs:complexType></xs:element>
+      <xs:element name="processCashDepositResponse"><xs:complexType><xs:sequence>
+        <xs:element name="return" type="tns:depositResponse" minOccurs="0"/>
+      </xs:sequence></xs:complexType></xs:element>
+    </xs:schema>
+  </types>
+  <message name="getAccountBalance"><part name="parameters" element="tns:getAccountBalance"/></message>
+  <message name="getAccountBalanceResponse"><part name="parameters" element="tns:getAccountBalanceResponse"/></message>
+  <message name="getAvailableCashDepositIssuers"><part name="parameters" element="tns:getAvailableCashDepositIssuers"/></message>
+  <message name="getAvailableCashDepositIssuersResponse"><part name="parameters" element="tns:getAvailableCashDepositIssuersResponse"/></message>
+  <message name="processCustomerPayment"><part name="parameters" element="tns:processCustomerPayment"/></message>
+  <message name="processCustomerPaymentResponse"><part name="parameters" element="tns:processCustomerPaymentResponse"/></message>
+  <message name="queryCustomerPayment"><part name="parameters" element="tns:queryCustomerPayment"/></message>
+  <message name="queryCustomerPaymentResponse"><part name="parameters" element="tns:queryCustomerPaymentResponse"/></message>
+  <message name="processCashDeposit"><part name="parameters" element="tns:processCashDeposit"/></message>
+  <message name="processCashDepositResponse"><part name="parameters" element="tns:processCashDepositResponse"/></message>
+  <portType name="KonikWs">
+    <operation name="getAccountBalance"><input message="tns:getAccountBalance"/><output message="tns:getAccountBalanceResponse"/></operation>
+    <operation name="getAvailableCashDepositIssuers"><input message="tns:getAvailableCashDepositIssuers"/><output message="tns:getAvailableCashDepositIssuersResponse"/></operation>
+    <operation name="processCustomerPayment"><input message="tns:processCustomerPayment"/><output message="tns:processCustomerPaymentResponse"/></operation>
+    <operation name="queryCustomerPayment"><input message="tns:queryCustomerPayment"/><output message="tns:queryCustomerPaymentResponse"/></operation>
+    <operation name="processCashDeposit"><input message="tns:processCashDeposit"/><output message="tns:processCashDepositResponse"/></operation>
+  </portType>
+  <binding name="KonikWsBinding" type="tns:KonikWs">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="getAccountBalance"><soap:operation soapAction=""/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output></operation>
+    <operation name="getAvailableCashDepositIssuers"><soap:operation soapAction=""/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output></operation>
+    <operation name="processCustomerPayment"><soap:operation soapAction=""/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output></operation>
+    <operation name="queryCustomerPayment"><soap:operation soapAction=""/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output></operation>
+    <operation name="processCashDeposit"><soap:operation soapAction=""/><input><soap:body use="literal"/></input><output><soap:body use="literal"/></output></operation>
+  </binding>
+  <service name="KonikWs"><port name="KonikWsPort" binding="tns:KonikWsBinding"><soap:address location="http://test.543.cgrate.co.zm:55555/Konik/KonikWs"/></port></service>
+</definitions>

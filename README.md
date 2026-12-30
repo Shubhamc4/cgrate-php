@@ -19,9 +19,11 @@ A Core PHP package for integrating with the CGrate payment service to process mo
   - [Query Customer Payment](#query-customer-payment)
   - [Process Cash Deposit](#process-cash-deposit)
   - [Generate Transaction Reference](#generate-transaction-reference)
-  - [Get Customer Account Issuer Name](#get-customer-issuer-name)
+  - [Get Customer Account Issuer Name](#get-customer-account-issuer-name)
+- [Errors and Payment Outcomes](#errors-and-payment-outcomes)
 - [Data Transfer Objects](#data-transfer-objects)
 - [Response Codes](#response-codes)
+- [Testing](#testing)
 - [Changelog](#changelog)
 - [Credits](#credits)
 - [License](#license)
@@ -32,8 +34,10 @@ A Core PHP package for integrating with the CGrate payment service to process mo
 
 - Process payments from mobile money accounts
 - Check account balances in real-time
-- Verify transaction status
-- Reverse/refund payments when necessary
+- Query the status of a payment
+- Make cash deposits to mobile money accounts
+
+Reversing a payment is not supported by this package.
 
 The service operates via a SOAP API that requires WS-Security authentication. CGrate is widely used for integrating with local payment systems in Zambia, making it easier for businesses to accept mobile payments from customers.
 
@@ -41,7 +45,7 @@ For more information about CGrate payment service, visit their [official website
 
 ### Official Documentation
 
-For detailed information on the CGrate SOAP API, including setup instructions, request formats, and response codes, please refer to the official [EVDSpec 2024.pdf](./docs/EVDSpec_2024.pdf) document. This comprehensive guide provides all the technical specifications required for integrating with the CGrate service.
+For detailed information on the CGrate SOAP API, including setup instructions, request formats, and response codes, please refer to the official [EVDSpec 2024.pdf](./docs/EVDSpec_2024.pdf) document. It does not describe `getAvailableCashDepositIssuers` and `processCashDeposit`, nor every response code this package knows.
 
 ## Requirements
 
@@ -63,13 +67,12 @@ $config = [
     'endpoint' => 'https://543.cgrate.co.zm/Konik/KonikWs?wsdl',  // Production endpoint
     'testEndpoint' => 'http://test.543.cgrate.co.zm:55555/Konik/KonikWs?wsdl',  // Test endpoint
     'testMode' => false,  // Set to true for test environment
+    'timeout' => 60,  // Seconds to wait for an answer, null for PHP's default_socket_timeout
     'options' => [  // SOAP client options
         'soap_version' => SOAP_1_1,
-        'connection_timeout' => 30,
+        'connection_timeout' => 30,  // Seconds to wait for the connection only
         'keep_alive' => false,
-        'cache_wsdl' => WSDL_CACHE_NONE,
-        'exceptions' => true,
-        'trace' => false,  // Set to true for test environment
+        'cache_wsdl' => WSDL_CACHE_DISK,  // WSDL_CACHE_NONE in test mode
     ],
 ];
 
@@ -86,10 +89,15 @@ use CGrate\Php\Services\CGrateService;
 $config = CGrateConfig::create(
     username: 'your-username',
     password: 'your-password',
-    testMode: true
+    testMode: true,
+    timeout: 60
 );
 $client = new CGrateService($config);
 ```
+
+The endpoints must be on `543.cgrate.co.zm` or `test.543.cgrate.co.zm`. An invalid configuration throws a `ValidationException`. Creating the service does not connect: the WSDL is downloaded at the first request, and a failure there is a `ConnectionException`.
+
+A payment waits while the customer enters a PIN on the phone, so do not make the timeout too short. PHP's own default is usually 60 seconds. The timeout applies to each wait for data, so to the download of the WSDL and to the answer separately, and is not a limit for the whole call. It changes PHP's `default_socket_timeout` during the call and puts it back. If PHP does not allow that, nothing is sent and you get a `ConnectionException`.
 
 ## Available Soap Methods
 
@@ -99,7 +107,7 @@ $client = new CGrateService($config);
 | `getAvailableCashDepositIssuers()`                   | Get Available Cash Deposit Issuers     |
 | `processCustomerPayment(PaymentRequestDTO $payment)` | Process a new customer payment         |
 | `queryCustomerPayment(string $transactionReference)` | Check the status of a customer payment |
-| `processCashDeposit(string $paymentReference)`       | Process Cash Deposit                   |
+| `processCashDeposit(CashDepositRequestDTO $cashDeposit)` | Make a cash deposit                |
 
 ## Available Static Helper Methods
 
@@ -115,12 +123,7 @@ $client = new CGrateService($config);
 ```php
 try {
     $response = $client->getAccountBalance();
-
-    if ($response->isSuccessful()) {
-        echo "Balance: " . $response->displayBalance();
-    } else {
-        echo "Error: " . $response->responseMessage;
-    }
+    echo "Balance: " . $response->displayBalance();
 } catch (\CGrate\Php\Exceptions\CGrateException $e) {
     echo "Exception: " . $e->getMessage();
 }
@@ -139,23 +142,33 @@ try {
 
 ### Process Customer Payment
 
+Save the reference before you send the payment, so you can query it if the answer never arrives.
+
 ```php
+use CGrate\Php\DTOs\PaymentRequestDTO;
+use CGrate\Php\Enums\PaymentOutcome;
+use CGrate\Php\Exceptions\CGrateException;
+use CGrate\Php\Services\CGrateService;
+
+$payment = new PaymentRequestDTO(
+    10.50,  // Amount, at most 2 decimals
+    '260970000000',  // Customer mobile number
+    CGrateService::generateTransactionReference('ORDER')  // Unique payment reference
+);
+
 try {
-    $payment = new \CGrate\Php\DTOs\PaymentRequestDTO(
-        10.50,  // Amount
-        '260970000000',  // Customer mobile number
-        'PAYMENT-' . time()  // Unique payment reference
-    );
-
     $response = $client->processCustomerPayment($payment);
+    $outcome = $response->getOutcome();
+} catch (CGrateException $e) {
+    $outcome = $e->getOutcome();
+}
 
-    if ($response->isSuccessful()) {
-        echo "Payment ID: " . $response->paymentID;
-    } else {
-        echo "Payment failed: " . $response->responseMessage;
-    }
-} catch (\CGrate\Php\Exceptions\CGrateException $e) {
-    echo "Exception: " . $e->getMessage();
+if ($outcome === PaymentOutcome::PAID) {
+    echo "Payment ID: " . $response->paymentID;
+} elseif ($outcome->isNoMoneyMoved()) {
+    echo "Not paid, the customer can try again with a new reference";
+} else {
+    echo "Not clear yet, query the reference later";  // Never send the payment again
 }
 ```
 
@@ -163,15 +176,9 @@ try {
 
 ```php
 try {
-    $response = $client->queryCustomerPayment('YOUR-TRANSACTION-REFERENCE');
-
-    if ($response->isSuccessful()) {
-        echo "Transaction status: " . $response->responseMessage;
-    } else {
-        echo "Query failed: " . $response->responseMessage;
-    }
+    $outcome = $client->queryCustomerPayment('YOUR-TRANSACTION-REFERENCE')->getOutcome();
 } catch (\CGrate\Php\Exceptions\CGrateException $e) {
-    echo "Exception: " . $e->getMessage();
+    $outcome = $e->getOutcome();
 }
 ```
 
@@ -181,21 +188,16 @@ try {
 try {
     $customerAccount = '260970000000';  // Customer mobile number
     $cashDeposit = new \CGrate\Php\DTOs\CashDepositRequestDTO(
-        10.50,  // Amount
+        10.50,  // Amount, at most 2 decimals
         $customerAccount,
         \CGrate\Php\Services\CGrateService::getCustomerIssuerName($customerAccount),
-        'CD-' . time()  // Unique cash deposit reference
+        \CGrate\Php\Services\CGrateService::generateTransactionReference('CD')  // Unique reference
     );
 
     $response = $client->processCashDeposit($cashDeposit);
-
-    if ($response->isSuccessful()) {
-        echo "Depositor reference: " . $response->depositorReference;
-    } else {
-        echo "Cash deposit failed: " . $response->responseMessage;
-    }
+    echo "Depositor reference: " . $response->depositorReference;
 } catch (\CGrate\Php\Exceptions\CGrateException $e) {
-    echo "Exception: " . $e->getMessage();
+    echo "Exception: " . $e->getMessage() . ", outcome: " . $e->getOutcome()->value;
 }
 ```
 
@@ -204,11 +206,13 @@ try {
 ```php
 // Generate a reference with the default prefix 'CG'
 $reference = \CGrate\Php\Services\CGrateService::generateTransactionReference();
-// Result: CG-1714504562-a1b2c3d4e5f6
+// Result: CG-171450456212-a1b2c3d4e5f6
 
 // Generate a reference with a custom prefix
 $reference = \CGrate\Php\Services\CGrateService::generateTransactionReference('ORDER');
-// Result: ORDER-1714504562-a1b2c3d4e5f6
+// Result: ORDER-171450456212-a1b2c3d4e5f6
+
+// Letters, numbers and hyphens only, 24 characters at most, or it throws a ValidationException
 ```
 
 ### Get Customer Account Issuer Name
@@ -229,6 +233,36 @@ $issuerName = \CGrate\Php\Services\CGrateService::getCustomerIssuerName('26065XX
 // Result: Unknown Issuer
 ```
 
+## Errors and Payment Outcomes
+
+A method returns only when the response code is success. Everything else is a `CGrateException`:
+
+| Exception                  | When                                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| `ValidationException`      | The package refused the data or configuration, nothing was sent. See `errors()`          |
+| `ConnectionException`      | The request failed. `getPrevious()` has the cause                                        |
+| `InvalidResponseException` | CGrate answered with an error code, see `getResponseCode()` and `getResponseMessage()`, or with something that is not a valid answer |
+
+`getOutcome()`, on these exceptions, `PaymentResponseDTO` and `CashDepositResponseDTO`, says what is known about the money:
+
+| `PaymentOutcome` | Meaning                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `PAID`           | Success, with a payment ID, or for a cash deposit with the same reference                     |
+| `NOT_SENT`       | The payment never left your server, no money was moved                                        |
+| `REFUSED`        | CGrate clearly refused it, no money was moved                                                 |
+| `NOT_FOUND`      | CGrate does not know the reference. Shortly after a payment, wait and query again             |
+| `UNCLEAR`        | The money may have been moved, for example after a timeout. Query the reference later         |
+
+- The package sends a request once. It never repeats one, and does not follow a redirect with it.
+- `isSuccessful()` looks only at the response code. The specification returns a payment ID with every payment, so `getOutcome()` is `UNCLEAR` for a success without one. Use `getOutcome()` to decide about money.
+- For a new payment only codes 1 (insufficient balance) and 7 (invalid MSISDN) are `REFUSED`, because only those are in the specification and clearly say so.
+- For a query no code is `REFUSED`, because an error can be about the query itself. Codes 105 and 106 are `NOT_FOUND`.
+- Codes such as 2, 3, 5, 11 and 12 sound like a refusal but are not in the specification, so they are `UNCLEAR`. If CGrate confirms to you what they mean, decide on `getResponseCode()` in your application.
+
+### Unclear cash deposits
+
+This package can not query a cash deposit, and `queryCustomerPayment()` is not known to work for one. When the outcome of a deposit is `UNCLEAR`, do not send it again. Keep the reference and check with CGrate whether it was made, for example in your account statement or through their support.
+
 ## Data Transfer Objects
 
 The package uses read-only DTOs to handle API requests and responses:
@@ -246,7 +280,7 @@ The package uses read-only DTOs to handle API requests and responses:
 
 ## Response Codes
 
-The package includes a comprehensive `ResponseCode` enum that provides all possible response codes from the CGrate API along with their descriptions:
+The package includes a comprehensive `ResponseCode` enum that holds the known response codes with their descriptions. A missing, empty or unknown code is `ResponseCode::UNKNOWN`, never a success:
 
 ```php
 use CGrate\Php\Enums\ResponseCode;
@@ -259,6 +293,22 @@ if ($response->responseCode->is(ResponseCode::SUCCESS)) {
 // Get the description for any response code
 $description = ResponseCode::descriptionFromValue(0); // "Success"
 ```
+
+## Testing
+
+In your application, type hint `CGrate\Php\Contracts\CGrateServiceInterface` and use a fake of it in your tests.
+
+To test the SOAP requests themselves, use test mode and point the `proxy_host` and `proxy_port` options at a local server that plays the service. The tests of this package do that, see [tests/Fake](https://github.com/shubhamc4/cgrate-php/tree/main/tests/Fake).
+
+To work on this package:
+
+```bash
+composer install
+composer check   # code style, static analysis and tests
+composer format  # fix the code style
+```
+
+The tests never contact CGrate.
 
 ## Changelog
 

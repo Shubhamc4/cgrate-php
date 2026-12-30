@@ -54,12 +54,22 @@ enum ResponseCode: int
     case UPSTREAM_UNAVAILABLE = 500;
     case FUNCTION_NOT_IMPLEMENTED = 724;
 
-    public static function fromValue(string|int $value): self
+    /**
+     * Get the case for a received code. Anything that is not a whole number, such as a missing
+     * or empty code, is UNKNOWN and never SUCCESS.
+     */
+    public static function fromValue(mixed $value): self
     {
-        return self::tryFrom((int) $value) ?? self::UNKNOWN;
+        if (! is_int($value) && ! is_string($value)) {
+            return self::UNKNOWN;
+        }
+
+        $code = filter_var($value, FILTER_VALIDATE_INT);
+
+        return $code === false ? self::UNKNOWN : self::tryFrom($code) ?? self::UNKNOWN;
     }
 
-    public static function descriptionFromValue(string|int $value): string
+    public static function descriptionFromValue(mixed $value): string
     {
         return self::fromValue($value)->getDescription();
     }

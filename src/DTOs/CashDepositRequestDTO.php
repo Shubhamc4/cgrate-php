@@ -22,8 +22,7 @@ final readonly class CashDepositRequestDTO
         public string $customerAccount,
         public string $issuerName,
         public string $depositorReference,
-    ) {
-    }
+    ) {}
 
     /**
      * Create a new cash deposit request DTO.
@@ -32,7 +31,7 @@ final readonly class CashDepositRequestDTO
      * @param  string  $customerAccount  The contact number of the customer (should be in format 260XXXXXXXXX)
      * @param  string  $issuerName  The customer account issuer name
      * @param  string  $depositorReference  The unique reference for the cash deposit (should be unique per transaction)
-     * @return  self  New cash deposit request DTO instance
+     * @return self New cash deposit request DTO instance
      */
     public static function create(
         float $transactionAmount,
@@ -51,7 +50,7 @@ final readonly class CashDepositRequestDTO
     /**
      * Convert the DTO to an array.
      *
-     * @return  array{transactionAmount:float,customerAccount:string,issuerName:string,depositorReference:string}
+     * @return array{transactionAmount:float,customerAccount:string,issuerName:string,depositorReference:string}
      */
     public function toArray(): array
     {

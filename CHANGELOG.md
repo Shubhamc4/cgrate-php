@@ -2,6 +2,49 @@
 
 All notable changes to `cgrate-php` will be documented in this file.
 
+## 2.1.0 - 2026-12-30
+
+### Upgrade notes
+
+No method was removed. These changes can be noticed:
+
+- The service connects at the first request instead of in the constructor. An unreachable service is a `ConnectionException` from the call, no longer a `SoapFault` from the constructor
+- An answer without a valid response code is an error, no longer a success
+- Amounts with more than 2 decimal places are refused. The rounding noise of a calculation, such as `0.1 + 0.2`, is allowed and not sent
+- A cash deposit needs an issuer name, and `Unknown Issuer` is refused
+- `generateTransactionReference()` throws a `ValidationException` for a prefix that makes an unusable reference
+- A configuration with `testMode` set to `null`, or `options` that are not an array, is refused. Leaving them out still works
+- `BalanceResponseDTO::formatBalance()` returns `null` and `displayBalance()` returns `Unavailable` when the balance is not known. The service itself never returns such a balance
+- The SOAP option `exceptions` is always on
+
+### Fixed
+
+- An answer with a missing, empty or non-numeric response code was read as success
+- An empty HTTP answer caused a `TypeError`. It is now an `InvalidResponseException`
+- A redirect made PHP send the whole request again, credentials included, up to 20 times and to any host. A request is no longer redirected
+- A failure to load the WSDL was an unwrapped `SoapFault`. It is now a `ConnectionException`
+- A success without a valid balance was shown as a balance of zero. It is now an `InvalidResponseException`
+- A message or payment ID of an unexpected type caused a `TypeError` after the payment was made. A payment ID that is not text is `null`
+- Mobile numbers and references ending in a line break, and amounts that are `NAN` or `INF`, are refused
+- PHP's `precision` setting could change how an amount was sent, for example `0.29999999999999999` for `0.3`. The amount is now written exactly, whatever the setting is
+- `queryCustomerPayment()` refuses an empty reference
+- A configuration value of the wrong type is a `ValidationException` instead of a `TypeError`
+
+### Added
+
+- `PaymentOutcome` and `getOutcome()`, on the package exceptions, `PaymentResponseDTO` and `CashDepositResponseDTO`, to tell a payment that was not made from one that may have been
+- `timeout` configuration value: how many seconds to wait for an answer
+- `CGrateServiceInterface`, so applications can use a fake in their tests
+- `InvalidResponseException::getResponseMessage()`, and the received code in the message when it is unknown
+- `CashDepositResponseDTO::$sentReference`, also in `toArray()`. Store it with the rest, so a stored deposit keeps its outcome
+- `CommonValidator::isValidAmount()`
+- Automated tests, static analysis and code style checks
+
+### Changed
+
+- The password is hidden from stack traces of the package
+- The specification is no longer part of the Composer download
+
 ## 2.0.3 - 2026-04-10
 
 ### Fixed

@@ -13,15 +13,16 @@ final class PaymentValidator
      * Validate a payment request DTO.
      *
      * @param  PaymentRequestDTO  $payment  The payment request to validate
-     * @return  bool  True if validation passes
-     * @throws  ValidationException  If validation fails
+     * @return bool True if validation passes
+     *
+     * @throws ValidationException If validation fails
      */
     public static function validate(PaymentRequestDTO $payment): bool
     {
         $errors = [];
 
-        if ($payment->transactionAmount <= 0) {
-            $errors['transactionAmount'][] = 'The transaction amount must be greater than zero';
+        if (! CommonValidator::isValidAmount($payment->transactionAmount)) {
+            $errors['transactionAmount'][] = CommonValidator::INVALID_AMOUNT_MESSAGE;
         }
 
         if (! CommonValidator::isValidMobileNumber($payment->customerMobile)) {

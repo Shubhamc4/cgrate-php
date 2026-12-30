@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CGrate\Php\DTOs;
 
 use CGrate\Php\Enums\ResponseCode;
+use CGrate\Php\Support\ResponseValue;
 
 /**
  * Data Transfer Object for balance inquiry response from CGrate API.
@@ -22,29 +23,27 @@ final readonly class BalanceResponseDTO
         public ResponseCode $responseCode,
         public string $responseMessage,
         public ?float $balance,
-    ) {
-    }
+    ) {}
 
     /**
      * Create a new balance response DTO from an API response.
      *
-     * @param  array{responseCode:int,responseMessage:string,balance:?float}  
-     * $response  The raw response from the API
-     * @return  self  New balance response DTO instance
+     * @param  array<string, mixed>  $response  The raw response from the API
+     * @return self New balance response DTO instance
      */
     public static function fromResponse(array $response): self
     {
         return new self(
-            responseCode: ResponseCode::fromValue($response['responseCode'] ?? 0),
-            responseMessage: $response['responseMessage'] ?? '',
-            balance: isset($response['balance']) ? (float) $response['balance'] : null
+            responseCode: ResponseCode::fromValue($response['responseCode'] ?? null),
+            responseMessage: ResponseValue::string($response['responseMessage'] ?? null) ?? '',
+            balance: ResponseValue::float($response['balance'] ?? null)
         );
     }
 
     /**
      * Check if the response indicates a successful operation.
      *
-     * @return  bool  True if the operation was successful
+     * @return bool True if the operation was successful
      */
     public function isSuccessful(): bool
     {
@@ -52,31 +51,34 @@ final readonly class BalanceResponseDTO
     }
 
     /**
-     * Show the balance with currency code
-     * 
-     * @param  bool $withCode  Display balance with currency code
-     * 
-     * @return  string  Formatted balance
+     * Show the balance with currency code, or "Unavailable" when it is not known
+     *
+     * @param  bool  $withCode  Display balance with currency code
+     * @return string Formatted balance
      */
     public function displayBalance(bool $withCode = true): string
     {
-        return ($withCode ? 'ZMW ' : '').number_format($this->balance ?? 0, 2);
+        if ($this->balance === null) {
+            return 'Unavailable';
+        }
+
+        return ($withCode ? 'ZMW ' : '').number_format($this->balance, 2);
     }
 
     /**
      * Format the balance
-     * 
-     * @return  float  Formatted balance
+     *
+     * @return float|null Formatted balance, null when it is not known
      */
-    public function formatBalance(): float
+    public function formatBalance(): ?float
     {
-        return round($this->balance ?? 0, 2);
+        return $this->balance === null ? null : round($this->balance, 2);
     }
 
     /**
      * Convert the DTO to an array.
      *
-     * @return  array{responseCode:int,responseMessage:string,balance:float,displayBalance:string}
+     * @return array{responseCode:int,responseMessage:string,balance:?float,displayBalance:string}
      */
     public function toArray(): array
     {

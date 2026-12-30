@@ -6,6 +6,7 @@ namespace CGrate\Php\Validation;
 
 use CGrate\Php\Config\CGrateConfig;
 use CGrate\Php\Exceptions\ValidationException;
+use SensitiveParameter;
 
 /**
  * Validator for CGrate configuration.
@@ -15,6 +16,7 @@ use CGrate\Php\Exceptions\ValidationException;
  */
 final class ConfigValidator
 {
+    /** @var string[] */
     private static array $requiredKeys = [
         'username',
         'password',
@@ -22,6 +24,7 @@ final class ConfigValidator
         'testEndpoint',
     ];
 
+    /** @var string[] */
     private static array $allowedHosts = [
         '543.cgrate.co.zm',
         'test.543.cgrate.co.zm',
@@ -30,16 +33,22 @@ final class ConfigValidator
     /**
      * Validate CGrate configuration.
      *
-     * @param  array $config The configuration array to validate
-     * @return  array{username:string,password:string,endpoint:string,testEndpoint:string,testMode:bool,options:array}
-     * The validated and normalized configuration
-     * @throws  \CGrate\Php\Exceptions\ValidationException  If configuration is invalid
+     * @param  array<string, mixed>  $config  The configuration array to validate
+     * @return array{username:string,password:string,endpoint:string,testEndpoint:string,testMode:bool,
+     *        timeout:int|null,options:array<string,mixed>}
+     *        The validated and normalized configuration
+     *
+     * @throws ValidationException If configuration is invalid
      */
-    public static function validate(array $config): array
+    public static function validate(#[SensitiveParameter] array $config): array
     {
-        $config = self::prepareForValidation($config);
+        $errors = self::typeErrors($config);
 
-        $errors = [];
+        if (! empty($errors)) {
+            throw ValidationException::withErrors($errors);
+        }
+
+        $config = self::prepareForValidation($config);
 
         foreach (self::$requiredKeys as $key) {
             if (! isset($config[$key]) || empty($config[$key])) {
@@ -69,31 +78,61 @@ final class ConfigValidator
             $errors['testEndpoint'] = 'The test endpoint host is not an allowed CGrate domain';
         }
 
-        if (! isset($config['testMode'])) {
-            $config['testMode'] = false;
-        }
-
-        if (! isset($config['options']) || ! is_array($config['options'])) {
-            $config['options'] = CGrateConfig::getDefaultOptions($config['testMode']);
-        } else {
-            $config['options'] = array_merge(CGrateConfig::getDefaultOptions($config['testMode']), $config['options']);
-        }
-
         if (! empty($errors)) {
             throw ValidationException::withErrors($errors);
         }
 
-        return $config;
+        return [
+            'username' => $config['username'],
+            'password' => $config['password'],
+            'endpoint' => $config['endpoint'],
+            'testEndpoint' => $config['testEndpoint'],
+            'testMode' => $testMode,
+            'timeout' => $config['timeout'] ?? null,
+            // Without exceptions a failed call would look like an answer
+            'options' => ['exceptions' => true] + ($config['options'] ?? []) + CGrateConfig::getDefaultOptions($testMode),
+        ];
+    }
+
+    /**
+     * Check the types of the given values, missing ones are checked later.
+     *
+     * @param  array<string, mixed>  $config  The raw configuration array
+     * @return array<string, string> The errors
+     */
+    private static function typeErrors(#[SensitiveParameter] array $config): array
+    {
+        $errors = [];
+
+        foreach (self::$requiredKeys as $key) {
+            if (isset($config[$key]) && ! is_string($config[$key])) {
+                $errors[$key] = "The '{$key}' configuration value must be a string";
+            }
+        }
+
+        if (array_key_exists('testMode', $config) && ! is_bool($config['testMode'])) {
+            $errors['testMode'] = 'The test mode must be true or false';
+        }
+
+        if (array_key_exists('options', $config) && ! is_array($config['options'])) {
+            $errors['options'] = 'The options must be an array';
+        }
+
+        if (isset($config['timeout']) && (! is_int($config['timeout']) || $config['timeout'] < 1)) {
+            $errors['timeout'] = 'The timeout must be a whole number of seconds, 1 or more';
+        }
+
+        return $errors;
     }
 
     /**
      * Trim and sanitize all string config values before validation.
      * Credentials are XML-escaped to prevent injection in SOAP headers.
      *
-     * @param  array  $config  The raw configuration array
-     * @return  array  The cleaned configuration array
+     * @param  array<string, mixed>  $config  The raw configuration array
+     * @return array<string, mixed> The cleaned configuration array
      */
-    private static function prepareForValidation(array $config): array
+    private static function prepareForValidation(#[SensitiveParameter] array $config): array
     {
         foreach ($config as $key => $value) {
             if (is_string($value)) {
@@ -116,7 +155,7 @@ final class ConfigValidator
      * Check if the host of the given URL is in the CGrate allowed hosts list.
      *
      * @param  string  $url  The URL to check
-     * @return  bool  True if the host is allowed
+     * @return bool True if the host is allowed
      */
     private static function isAllowedHost(string $url): bool
     {

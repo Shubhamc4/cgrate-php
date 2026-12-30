@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CGrate\Php\Exceptions;
 
+use CGrate\Php\Enums\PaymentOutcome;
 use CGrate\Php\Enums\ResponseCode;
 use Exception;
 use Throwable;
@@ -17,6 +18,11 @@ abstract class CGrateException extends Exception
      * The response code from the API, if available.
      */
     protected ?int $responseCode = null;
+
+    /**
+     * What is known about the money. Unclear, unless the failure proves otherwise.
+     */
+    protected PaymentOutcome $outcome = PaymentOutcome::UNCLEAR;
 
     /**
      * Create a new CGrate exception.
@@ -34,15 +40,23 @@ abstract class CGrateException extends Exception
     ) {
         parent::__construct(
             message: $message,
-            code: $code ?? $previous?->getCode() ?? 0,
+            code: $code ?? (int) $previous?->getCode(),
             previous: $previous
         );
 
-        $this->responseCode = $responseCode !== null ? (int) $responseCode : null;
+        $this->responseCode = $responseCode;
     }
 
     public function getResponseCode(): int
     {
         return $this->responseCode ?? ResponseCode::UNKNOWN->value;
+    }
+
+    /**
+     * What this failure says about the money of the payment or cash deposit.
+     */
+    public function getOutcome(): PaymentOutcome
+    {
+        return $this->outcome;
     }
 }

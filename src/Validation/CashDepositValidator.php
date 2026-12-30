@@ -12,20 +12,25 @@ final class CashDepositValidator
     /**
      * Validate a cash deposit request DTO.
      *
-     * @param  \CGrate\Php\DTOs\CashDepositRequestDTO  $cashDeposit  The cash deposit request to validate
-     * @return  bool  True if validation passes
-     * @throws  ValidationException  If validation fails
+     * @param  CashDepositRequestDTO  $cashDeposit  The cash deposit request to validate
+     * @return bool True if validation passes
+     *
+     * @throws ValidationException If validation fails
      */
     public static function validate(CashDepositRequestDTO $cashDeposit): bool
     {
         $errors = [];
 
-        if ($cashDeposit->transactionAmount <= 0) {
-            $errors['transactionAmount'][] = 'The transaction amount must be greater than zero';
+        if (! CommonValidator::isValidAmount($cashDeposit->transactionAmount)) {
+            $errors['transactionAmount'][] = CommonValidator::INVALID_AMOUNT_MESSAGE;
         }
 
         if (! CommonValidator::isValidMobileNumber($cashDeposit->customerAccount)) {
             $errors['customerAccount'][] = CommonValidator::INVALID_MOBILE_NUMBER_MESSAGE;
+        }
+
+        if (! CommonValidator::isKnownIssuer($cashDeposit->issuerName)) {
+            $errors['issuerName'][] = 'The issuer name is required, see getAvailableCashDepositIssuers()';
         }
 
         if (! CommonValidator::isValidReference($cashDeposit->depositorReference)) {

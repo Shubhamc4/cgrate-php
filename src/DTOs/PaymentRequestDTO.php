@@ -20,8 +20,7 @@ final readonly class PaymentRequestDTO
         public float $transactionAmount,
         public string $customerMobile,
         public string $paymentReference,
-    ) {
-    }
+    ) {}
 
     /**
      * Create a new payment request DTO.
@@ -29,7 +28,7 @@ final readonly class PaymentRequestDTO
      * @param  float  $transactionAmount  The amount of the transaction (must be positive, max 2 decimal places)
      * @param  string  $customerMobile  The mobile number of the customer (should be in format 2609XXXXXXXX)
      * @param  string  $paymentReference  The unique reference for the payment (should be unique per transaction)
-     * @return  self  New payment request DTO instance
+     * @return self New payment request DTO instance
      */
     public static function create(
         float $transactionAmount,
@@ -46,7 +45,7 @@ final readonly class PaymentRequestDTO
     /**
      * Convert the DTO to an array.
      *
-     * @return  array{transactionAmount:float,customerMobile:string,paymentReference:string}
+     * @return array{transactionAmount:float,customerMobile:string,paymentReference:string}
      */
     public function toArray(): array
     {

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace CGrate\Php\DTOs;
 
+use CGrate\Php\Enums\PaymentOutcome;
 use CGrate\Php\Enums\ResponseCode;
+use CGrate\Php\Support\ResponseValue;
 
 /**
  * Data Transfer Object for payment response from CGrate API.
@@ -28,33 +30,31 @@ final readonly class PaymentResponseDTO
         public ?string $customerMobile = null,
         public ?string $transactionReference = null,
         public ?float $transactionAmount = null,
-    ) {
-    }
+    ) {}
 
     /**
      * Create a new payment response DTO from an API response.
      *
-     * @param  array{responseCode:int,responseMessage:string,paymentID:?string,
-     * customerMobile:?string,transactionReference:?string,transactionAmount:?float}  
-     * $response  The raw response array from the API
-     * @return  self  New payment response DTO instance
+     * @param  array<string, mixed>  $response  The raw response array from the API
+     * @return self New payment response DTO instance
      */
     public static function fromResponse(array $response): self
     {
         return new self(
-            responseCode: ResponseCode::fromValue($response['responseCode'] ?? 0),
-            responseMessage: $response['responseMessage'] ?? '',
-            paymentID: $response['paymentID'] ?? null,
-            customerMobile: $response['customerMobile'] ?? null,
-            transactionReference: $response['transactionReference'] ?? null,
-            transactionAmount: isset($response['transactionAmount']) ? (float) $response['transactionAmount'] : null,
+            responseCode: ResponseCode::fromValue($response['responseCode'] ?? null),
+            responseMessage: ResponseValue::string($response['responseMessage'] ?? null) ?? '',
+            // Proof of payment, so any other type is not turned into text
+            paymentID: is_string($response['paymentID'] ?? null) ? $response['paymentID'] : null,
+            customerMobile: ResponseValue::string($response['customerMobile'] ?? null),
+            transactionReference: ResponseValue::string($response['transactionReference'] ?? null),
+            transactionAmount: ResponseValue::float($response['transactionAmount'] ?? null),
         );
     }
 
     /**
      * Check if the response indicates a successful operation.
      *
-     * @return  bool  True if the operation was successful (response code = 0)
+     * @return bool True if the operation was successful (response code = 0)
      */
     public function isSuccessful(): bool
     {
@@ -62,10 +62,23 @@ final readonly class PaymentResponseDTO
     }
 
     /**
+     * What this answer says about the money.
+     *
+     * The specification returns a paymentID with every payment, so a success without one is UNCLEAR.
+     * Errors never get here from the service, they are exceptions with an outcome of their own.
+     */
+    public function getOutcome(): PaymentOutcome
+    {
+        return $this->isSuccessful() && ! ResponseValue::isBlank($this->paymentID)
+            ? PaymentOutcome::PAID
+            : PaymentOutcome::UNCLEAR;
+    }
+
+    /**
      * Convert the DTO to an array.
      *
      * @return array{responseCode:int,responseMessage:string,paymentID:?string,
-     * customerMobile:?string,transactionReference:?string,transactionAmount:?float} 
+     * customerMobile:?string,transactionReference:?string,transactionAmount:?float}
      */
     public function toArray(): array
     {
